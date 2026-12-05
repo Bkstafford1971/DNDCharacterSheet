@@ -1982,7 +1982,7 @@ const WEAPONS = [
   {n:"Morningstar",cat:"Martial Melee",dmg:"1d8",type:"piercing",range:"melee",props:[]},
   {n:"Pike",cat:"Martial Melee",dmg:"1d10",type:"piercing",range:"melee",props:["Heavy","Reach","Two-handed"]},
   {n:"Rapier",cat:"Martial Melee",dmg:"1d8",type:"piercing",range:"melee",props:["Finesse"]},
-  {n:"Blinkstrike",cat:"Martial Melee",dmg:"1d8",type:"piercing",range:"melee",props:["Finesse"],magicBonus:1},
+  {n:"Blinkstrike",cat:"Martial Melee",dmg:"1d8",type:"piercing",range:"melee",props:["Finesse"],magicBonus:1,magicOnly:true},
   {n:"Scimitar",cat:"Martial Melee",dmg:"1d6",type:"slashing",range:"melee",props:["Finesse","Light"]},
   {n:"Shortsword",cat:"Martial Melee",dmg:"1d6",type:"piercing",range:"melee",props:["Finesse","Light"]},
   {n:"Trident",cat:"Martial Melee",dmg:"1d6",type:"piercing",range:"20/60",props:["Thrown","Versatile (1d8)"]},
@@ -3514,7 +3514,7 @@ function initDropdowns() {
   const wSel = document.getElementById('weapon-add-sel');
   ['Simple Melee','Simple Ranged','Martial Melee','Martial Ranged'].forEach(cat => {
     const og = document.createElement('optgroup'); og.label = cat;
-    WEAPONS.filter(w=>w.cat===cat).forEach(w => {
+    WEAPONS.filter(w=>w.cat===cat && !w.magicOnly).forEach(w => {
       const o=document.createElement('option'); o.value=w.n;
       o.textContent=`${w.n} (${w.dmg} ${w.type})`; og.appendChild(o);
     });
@@ -5034,10 +5034,9 @@ function filterSpells() { renderSpellList(); }
 // ============================================================
 function addWeapon() {
   const sel = document.getElementById('weapon-add-sel');
+  const mb = parseInt(document.getElementById('magic-bonus-input').value)||0;
   const name = sel.value;
   if (!name) return;
-  const wd = WEAPONS.find(x=>x.n===name);
-  const mb = (wd && wd.magicBonus!==undefined) ? wd.magicBonus : (parseInt(document.getElementById('magic-bonus-input').value)||0);
   state.equippedWeapons.push({name,magicBonus:mb});
   sel.value='';
   updateEquippedWeapons();
@@ -6248,11 +6247,6 @@ function addMagicItem() {
     newItem.quantity = 1;
   }
   state.magicItems.push(newItem);
-  if (item.weapon && !state.equippedWeapons.some(w => w.name === item.weapon)) {
-    const wd = WEAPONS.find(x => x.n === item.weapon);
-    state.equippedWeapons.push({name: item.weapon, magicBonus: (wd && wd.magicBonus !== undefined) ? wd.magicBonus : 0, fromMagicItem: true});
-    updateEquippedWeapons();
-  }
   sel.value = '';
   renderMagicItems();
   autoSave();
@@ -6266,6 +6260,23 @@ function removeMagicItem(name) {
     updateEquippedWeapons();
   }
   state.magicItems = state.magicItems.filter(m => m.name !== name);
+  renderMagicItems();
+  autoSave();
+}
+
+function toggleMagicWeapon(name) {
+  const item = state.magicItems.find(m => m.name === name);
+  if (!item || !item.weapon) return;
+  const idx = state.equippedWeapons.findIndex(w => w.name === item.weapon && w.fromMagicItem);
+  if (idx >= 0) {
+    state.equippedWeapons.splice(idx, 1);
+    showToast('Removed ' + item.weapon + ' from Attacks & Weapons');
+  } else if (!state.equippedWeapons.some(w => w.name === item.weapon)) {
+    const wd = WEAPONS.find(x => x.n === item.weapon);
+    state.equippedWeapons.push({name: item.weapon, magicBonus: (wd && wd.magicBonus) || 0, fromMagicItem: true});
+    showToast('✓ ' + item.weapon + ' added to Attacks & Weapons');
+  }
+  updateEquippedWeapons();
   renderMagicItems();
   autoSave();
 }
@@ -6353,6 +6364,15 @@ function renderMagicItems() {
       const safeName = m.name.replace(/'/g,"\'");
       const isConsumable = m.group === 'Potions' || m.group === 'Scrolls';
       const quantity = m.quantity || 1;
+      const inCore = !!m.weapon && state.equippedWeapons.some(w => w.name === m.weapon);
+      const coreBtn = m.weapon
+        ? `<button onclick="toggleMagicWeapon('${safeName}');event.stopPropagation()"
+             title="${inCore?'Remove from the Core tab':'Add to the Core tab Attacks & Weapons'}"
+             style="background:${inCore?'#1a2a1a':'#2a2030'};border:1px solid ${inCore?'#2a6a2a':'#4a3728'};
+                    border-radius:4px;color:${inCore?'#7ad07a':'#c9a84c'};font-size:10px;
+                    padding:2px 6px;cursor:pointer;flex-shrink:0">
+             ${inCore?'✓ On Core tab':'⚔ Add to Core'}</button>`
+        : '';
       
       const attuneBtn = m.attunement
         ? `<button onclick="toggleAttunement('${safeName}');event.stopPropagation()"
@@ -6402,6 +6422,7 @@ function renderMagicItems() {
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:6px">
             ${attuneBtn}
             ${consumableActions}
+            ${coreBtn}
             ${m.custom ? `<button onclick="openCustomItemModal('${safeName}');event.stopPropagation()"
                     style="background:#1a0a2a;border:1px solid #6a3a9a;border-radius:4px;color:#b06aee;
                            font-size:10px;padding:2px 7px;cursor:pointer"
